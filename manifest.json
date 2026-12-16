@@ -1,0 +1,70 @@
+{
+  "manifest_version": 3,
+  "name": "snaxx",
+  "version": "0.1.0",
+  "description": "Pour a small bowl of YouTube. Pick videos within a time limit. Nothing else on YouTube is accessible.",
+  "permissions": ["storage", "tabs", "webNavigation"],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://youtube.com/*",
+    "*://*.youtube-nocookie.com/*",
+    "*://youtube-nocookie.com/*",
+    "*://youtu.be/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "snaxx",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://youtube.com/*",
+        "*://*.youtube-nocookie.com/*",
+        "*://youtube-nocookie.com/*",
+        "*://youtu.be/*"
+      ],
+      "exclude_matches": ["*://studio.youtube.com/*"],
+      "js": ["content/youtube-select.js"],
+      "css": ["content/youtube-select.css"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://youtube.com/*",
+        "*://*.youtube-nocookie.com/*",
+        "*://youtube-nocookie.com/*",
+        "*://youtu.be/*"
+      ],
+      "exclude_matches": ["*://studio.youtube.com/*"],
+      "js": ["content/youtube-watch-minimal.js"],
+      "css": ["content/youtube-watch-minimal.css"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/embed/*",
+        "*://youtube.com/embed/*",
+        "*://*.youtube-nocookie.com/embed/*",
+        "*://youtube-nocookie.com/embed/*"
+      ],
+      "all_frames": true,
+      "js": ["content/embed.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

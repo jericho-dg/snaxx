@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>snaxx</title>
+    <link rel="stylesheet" href="snaxx.css" />
+    <link rel="icon" href="../icons/icon48.png" />
+  </head>
+  <body>
+    <main class="stage">
+      <div class="sheet">
+        <p class="mark">snaxx</p>
+        <h1>How long do you want to snack?</h1>
+        <p class="lede">This is the size of the bowl. Videos that do not fit stay in the bag.</p>
+        <form id="time-form">
+          <div class="choices" role="group" aria-label="Snack length">
+            <button type="button" class="choice" data-minutes="10">10 min</button>
+            <button type="button" class="choice" data-minutes="15">15 min</button>
+            <button type="button" class="choice" data-minutes="30" aria-pressed="true">30 min</button>
+            <button type="button" class="choice" data-minutes="45">45 min</button>
+            <button type="button" class="choice" data-minutes="60">1 hour</button>
+          </div>
+          <label class="minutes">
+            <span>minutes</span>
+            <input id="minutes" type="number" min="1" max="180" step="1" value="30" inputmode="numeric" />
+          </label>
+          <p class="note" id="note"></p>
+          <div class="stack">
+            <button type="submit" class="small-btn" id="pick">pick videos</button>
+            <a class="ghost" href="locked.html">back</a>
+          </div>
+          <p class="error" id="error" role="status"></p>
+        </form>
+      </div>
+    </main>
+    <script type="module" src="time-setup.js"></script>
+  </body>
+</html>

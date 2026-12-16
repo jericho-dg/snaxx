@@ -1,0 +1,102 @@
+html.snaxx-watch-minimal {
+  background: #000 !important;
+  overflow: hidden !important;
+}
+
+html.snaxx-watch-minimal body {
+  background: #000 !important;
+  overflow: hidden !important;
+}
+
+html.snaxx-watch-minimal ytd-masthead,
+html.snaxx-watch-minimal #masthead-container,
+html.snaxx-watch-minimal #secondary,
+html.snaxx-watch-minimal #related,
+html.snaxx-watch-minimal #comments,
+html.snaxx-watch-minimal ytd-comments,
+html.snaxx-watch-minimal ytd-watch-metadata,
+html.snaxx-watch-minimal #above-the-fold,
+html.snaxx-watch-minimal #below,
+html.snaxx-watch-minimal #info-contents,
+html.snaxx-watch-minimal ytd-merch-shelf-renderer,
+html.snaxx-watch-minimal ytd-engagement-panel-section-list-renderer,
+html.snaxx-watch-minimal #guide,
+html.snaxx-watch-minimal ytd-mini-guide-renderer,
+html.snaxx-watch-minimal tp-yt-app-drawer,
+html.snaxx-watch-minimal #chat,
+html.snaxx-watch-minimal ytd-live-chat-frame,
+html.snaxx-watch-minimal .ytp-endscreen-content,
+html.snaxx-watch-minimal .ytp-ce-element,
+html.snaxx-watch-minimal .ytp-cards-teaser,
+html.snaxx-watch-minimal .ytp-pause-overlay,
+html.snaxx-watch-minimal .ytp-suggestion-set,
+html.snaxx-watch-minimal .ytp-next-button,
+html.snaxx-watch-minimal .ytp-prev-button,
+html.snaxx-watch-minimal ytd-miniplayer {
+  display: none !important;
+}
+
+html.snaxx-watch-minimal #movie_player {
+  position: fixed !important;
+  top: 48px !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: calc(100vh - 48px) !important;
+  max-height: none !important;
+  z-index: 10000 !important;
+  background: #000 !important;
+}
+
+html.snaxx-fs #movie_player {
+  top: 0 !important;
+  height: 100vh !important;
+  z-index: 2147483646 !important;
+}
+
+html.snaxx-fs #snaxx-watch-bar {
+  display: none !important;
+}
+
+/* Watch pages keep this title for fullscreen. Show it with the player controls. */
+html.snaxx-watch-minimal .html5-video-player:not(.ytp-autohide) .ytp-fullscreen-metadata,
+html.snaxx-watch-minimal .html5-video-player.ytp-autohide.ytp-autohide-active .ytp-fullscreen-metadata {
+  display: block !important;
+}
+
+#snaxx-watch-bar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 2147483646 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 48px;
+  padding: 0 12px;
+  margin: 0 !important;
+  background: #140e09 !important;
+  color: #f6ead8 !important;
+  border-bottom: 1px solid rgba(232, 163, 23, 0.35);
+  font: 600 13px/1 system-ui, sans-serif !important;
+  box-sizing: border-box !important;
+}
+
+#snaxx-watch-bar button {
+  all: unset;
+  box-sizing: border-box;
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 234, 216, 0.2);
+  cursor: pointer;
+  color: #f6ead8;
+}
+
+#snaxx-watch-bar .finish.is-armed {
+  background: #c4553a;
+  border-color: #c4553a;
+  color: #fff;
+}

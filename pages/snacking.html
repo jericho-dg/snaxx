@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>snaxx</title>
+    <link rel="stylesheet" href="snaxx.css" />
+    <link rel="icon" href="../icons/icon48.png" />
+  </head>
+  <body class="snacking">
+    <header class="top">
+      <div>
+        <p class="mark">snaxx</p>
+        <h1>Your bowl</h1>
+        <p class="summary" id="summary"></p>
+      </div>
+      <div class="actions" id="actions" hidden>
+        <button type="button" class="ghost" id="mind">changed my mind</button>
+        <button type="button" class="ghost" id="keep">keep pouring</button>
+        <button type="button" class="small-btn" id="watch">watch these</button>
+      </div>
+      <button type="button" class="danger" id="finish">finish snacking</button>
+    </header>
+    <p class="empty" id="empty" hidden>The bowl is empty.</p>
+    <ul class="grid" id="video-list"></ul>
+    <script type="module" src="snacking.js"></script>
+  </body>
+</html>

@@ -1,0 +1,56 @@
+#snaxx-hud {
+  display: block !important;
+  flex: 0 0 auto !important;
+  align-self: center !important;
+  margin: 0 8px !important;
+  max-width: min(540px, 54vw) !important;
+  z-index: 100000 !important;
+}
+
+#snaxx-hud.is-fixed {
+  position: fixed !important;
+  top: 10px !important;
+  left: 120px !important;
+  margin: 0 !important;
+}
+
+#snaxx-toast {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 28px !important;
+  z-index: 2147483647 !important;
+  transform: translateX(-50%) translateY(8px);
+  padding: 8px 12px !important;
+  border-radius: 999px !important;
+  background: #140e09 !important;
+  color: #f6ead8 !important;
+  border: 1px solid rgba(232, 163, 23, 0.45) !important;
+  font: 600 13px/1.2 system-ui, sans-serif !important;
+  opacity: 0;
+  pointer-events: none !important;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+#snaxx-toast.is-on {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.snaxx-in-bowl {
+  outline: 3px solid #e8a317 !important;
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.snaxx-too-long {
+  filter: grayscale(1) brightness(0.72) !important;
+}
+
+html.snaxx-hold,
+html.snaxx-hold body {
+  background: #140e09 !important;
+}
+
+html.snaxx-hold body {
+  visibility: hidden !important;
+}

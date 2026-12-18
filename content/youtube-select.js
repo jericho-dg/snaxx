@@ -28,6 +28,7 @@
   let meterEl = null;
   let fillEl = null;
   let watchBtn = null;
+  let barObserver = null;
   let observing = false;
   let scanTimer = 0;
   const marked = new Set();
@@ -196,21 +197,60 @@
     const title = String(value || '').replace(/\s+/g, ' ').trim();
     if (!title || title.length > 180) return '';
     if (/^(watch|shorts|play|video)$/i.test(title)) return '';
+    if (isOnlyDuration(title)) return '';
     return title;
   }
 
+  function isOnlyDuration(value) {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    if (!text) return false;
+    if (parseClock(text)) return true;
+    return [
+      /^\d+\s+hours?(?:,\s*|\s+)\d+\s+minutes?(?:,\s*|\s+)\d+\s+seconds?$/i,
+      /^\d+\s+hours?(?:,\s*|\s+)\d+\s+minutes?$/i,
+      /^\d+\s+hours?(?:,\s*|\s+)\d+\s+seconds?$/i,
+      /^\d+\s+hours?$/i,
+      /^\d+\s+minutes?(?:,\s*|\s+)\d+\s+seconds?$/i,
+      /^\d+\s+minutes?$/i,
+      /^\d+\s+seconds?$/i,
+    ].some((pattern) => pattern.test(text));
+  }
+
+  function inDurationBadge(el) {
+    let node = el;
+    while (node && node !== document.documentElement) {
+      const tag = node.tagName || '';
+      if (
+        tag === 'YTD-THUMBNAIL' ||
+        tag === 'YTD-THUMBNAIL-OVERLAY-TIME-STATUS-RENDERER' ||
+        tag === 'YT-THUMBNAIL-VIEW-MODEL' ||
+        tag === 'BADGE-SHAPE'
+      ) {
+        return true;
+      }
+      const cls = typeof node.className === 'string' ? node.className : '';
+      if (/yt-badge-shape|thumbnail-overlay|time-status|content-image/.test(cls)) return true;
+      if (node.id === 'overlays' || node.id === 'thumbnail') return true;
+      node = node.parentElement || node.getRootNode?.()?.host || null;
+    }
+    return false;
+  }
+
   function titleFromLink(link) {
+    if (link && inDurationBadge(link)) return '';
     const fromTitle = usefulTitle(link?.getAttribute?.('title'));
     if (fromTitle) return stripCardMeta(fromTitle);
-    const label = (link?.getAttribute?.('aria-label') || link?.textContent || '').replace(/\s+/g, ' ').trim();
-    return stripCardMeta(label);
+    const label = (link?.getAttribute?.('aria-label') || '').replace(/\s+/g, ' ').trim();
+    const fromLabel = stripCardMeta(label);
+    if (fromLabel) return fromLabel;
+    return stripCardMeta(link?.textContent || '');
   }
 
   function stripCardMeta(value) {
     let text = String(value || '')
       .replace(/\s+/g, ' ')
       .trim()
-      .replace(/^\d{1,3}:\d{2}(?::\d{2})?(?=\S)/, '');
+      .replace(/^\d{1,3}:\d{2}(?::\d{2})?(?:\s+|(?=\S))/, '');
     text = text.replace(
       /\s*[\d,.]+(?:\.\d+)?\s*[KMB]?(?:\s+views?)?\s+\d+\s*(?:mo|seconds?|minutes?|hours?|days?|weeks?|months?|years?|s|m|h|d|w|y)\s+ago$/i,
       '',
@@ -221,22 +261,37 @@
   }
 
   function readTitle(root, anchor) {
-    let title = '';
+    let best = '';
+    let bestScore = 0;
+    const consider = (score, value) => {
+      if (score < bestScore) return;
+      const cleaned = stripCardMeta(value);
+      if (!cleaned) return;
+      bestScore = score;
+      best = cleaned;
+    };
     walk(root, (el) => {
-      if (title) return;
+      if (inDurationBadge(el)) return;
       if (el.id === 'video-title' || el.id === 'video-title-link') {
-        title = stripCardMeta(el.getAttribute('title') || '') || stripCardMeta(el.textContent);
+        consider(100, el.getAttribute('title'));
+        consider(90, el.textContent);
       }
+      const cls = typeof el.className === 'string' ? el.className : '';
+      if (/metadata/.test(cls) && /title/i.test(cls)) {
+        consider(80, el.getAttribute('title') || el.getAttribute('aria-label') || el.textContent);
+      }
+      if (el.tagName === 'H3' || el.tagName === 'H4') consider(70, el.textContent);
     });
-    if (title) return title.slice(0, 180);
+    if (!best) {
+      walk(root, (el) => {
+        if (el.tagName !== 'A' || !extractVideoId(hrefOf(el)) || inDurationBadge(el)) return;
+        consider(50, el.getAttribute('title') || el.getAttribute('aria-label'));
+        consider(40, el.textContent);
+      });
+    }
+    if (best) return best.slice(0, 180);
     const fromAnchor = titleFromLink(anchor);
-    if (fromAnchor) return fromAnchor.slice(0, 180);
-    let fallback = '';
-    walk(root, (el) => {
-      if (fallback || el.tagName !== 'A' || !extractVideoId(hrefOf(el))) return;
-      fallback = titleFromLink(el);
-    });
-    return (fallback || 'Untitled video').slice(0, 180);
+    return (fromAnchor || 'Untitled video').slice(0, 180);
   }
 
   function compactCount(num, suffix) {
@@ -339,24 +394,29 @@
     if (hud) return;
     hud = document.createElement('div');
     hud.id = 'snaxx-hud';
-    hud.title = 'Click anywhere on a video to pour it in. Click it again to pour it back.';
     const shadow = hud.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = [
-      '.bar{display:flex;align-items:center;gap:8px;height:32px;max-width:100%;padding:0 4px 0 10px;border:1px solid rgba(232,163,23,.7);border-radius:999px;background:#140e09;color:#f6ead8;font:600 12px/1 system-ui,sans-serif;box-sizing:border-box}',
+      ':host{display:block}',
+      '.bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;min-height:48px;padding:8px 12px;background:#140e09;color:#f6ead8;border-bottom:1px solid rgba(232,163,23,.35);font:600 13px/1 system-ui,sans-serif;box-sizing:border-box}',
+      '.lead{display:flex;align-items:center;gap:10px;flex:1 1 180px;min-width:0}',
       '.mark{color:#e8a317;letter-spacing:.08em;flex:none}',
-      '.track{position:relative;width:42px;height:4px;flex:none;border-radius:999px;background:rgba(246,234,216,.16);overflow:hidden}',
+      '.track{position:relative;width:72px;height:4px;flex:none;border-radius:999px;background:rgba(246,234,216,.16);overflow:hidden}',
       '.fill{display:block;height:100%;width:0;background:#e8a317}',
       '.meter{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}',
-      'button{all:unset;box-sizing:border-box;flex:none;height:24px;padding:0 10px;border-radius:999px;background:#e8a317;color:#1a1208;font:700 12px/24px system-ui,sans-serif;cursor:pointer}',
-      'button.ghost{background:transparent;color:#f6ead8;box-shadow:inset 0 0 0 1px rgba(246,234,216,.35)}',
+      '.actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:1 1 auto}',
+      'button{all:unset;box-sizing:border-box;flex:none;height:28px;padding:0 12px;border-radius:999px;border:1px solid rgba(246,234,216,.2);color:#f6ead8;font:600 13px/28px system-ui,sans-serif;cursor:pointer}',
+      'button.primary{background:#e8a317;border-color:#e8a317;color:#1a1208;font-weight:700}',
       'button.is-empty{opacity:.45;cursor:default}',
     ].join('');
     const bar = document.createElement('div');
     bar.className = 'bar';
+    const lead = document.createElement('div');
+    lead.className = 'lead';
     const mark = document.createElement('span');
     mark.className = 'mark';
     mark.textContent = 'snaxx';
+    mark.title = 'Click anywhere on a video to pour it in. Click it again to pour it back.';
     const track = document.createElement('span');
     track.className = 'track';
     fillEl = document.createElement('span');
@@ -365,9 +425,19 @@
     meterEl = document.createElement('span');
     meterEl.className = 'meter';
     meterEl.setAttribute('aria-live', 'polite');
+    lead.append(mark, track, meterEl);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const mindBtn = document.createElement('button');
+    mindBtn.type = 'button';
+    mindBtn.textContent = 'changed my mind';
+    mindBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      chrome.runtime.sendMessage({ type: 'SNAXX_FINISH' });
+    });
     const bowlBtn = document.createElement('button');
     bowlBtn.type = 'button';
-    bowlBtn.className = 'ghost';
     bowlBtn.textContent = 'bowl';
     bowlBtn.addEventListener('click', (event) => {
       event.preventDefault();
@@ -376,6 +446,7 @@
     });
     watchBtn = document.createElement('button');
     watchBtn.type = 'button';
+    watchBtn.className = 'primary';
     watchBtn.textContent = 'watch these';
     watchBtn.addEventListener('click', (event) => {
       event.preventDefault();
@@ -386,9 +457,30 @@
       }
       chrome.runtime.sendMessage({ type: 'SNAXX_BEGIN_SNACKING' });
     });
-    bar.append(mark, track, meterEl, bowlBtn, watchBtn);
+    actions.append(mindBtn, bowlBtn, watchBtn);
+    bar.append(lead, actions);
     shadow.append(style, bar);
     hud.addEventListener('pointerdown', (event) => event.stopPropagation());
+    barObserver = new ResizeObserver(() => syncBarOffset());
+    barObserver.observe(hud);
+  }
+
+  function syncBarOffset() {
+    if (!hud) return;
+    const height = Math.ceil(hud.getBoundingClientRect().height) || 48;
+    document.documentElement.style.setProperty('--snaxx-bar-height', `${height}px`);
+  }
+
+  function clearSelectingChrome() {
+    barObserver?.disconnect();
+    barObserver = null;
+    hud?.remove();
+    hud = null;
+    meterEl = null;
+    fillEl = null;
+    watchBtn = null;
+    document.documentElement.classList.remove('snaxx-selecting');
+    document.documentElement.style.removeProperty('--snaxx-bar-height');
   }
 
   function updateHud() {
@@ -405,15 +497,9 @@
 
   function placeHud() {
     if (!hud) return;
-    const center = document.querySelector('ytd-masthead #center, #masthead #center');
-    const container = center?.parentElement;
-    if (container && center) {
-      if (hud.parentElement !== container || hud.nextElementSibling !== center) container.insertBefore(hud, center);
-      hud.classList.remove('is-fixed');
-      return;
-    }
     if (!hud.isConnected) document.documentElement.append(hud);
-    hud.classList.add('is-fixed');
+    document.documentElement.classList.add('snaxx-selecting');
+    syncBarOffset();
   }
 
   function applyMarkStyle(card, kind) {
@@ -497,11 +583,7 @@
 
   function render() {
     if (state.mode !== 'selecting') {
-      hud?.remove();
-      hud = null;
-      meterEl = null;
-      fillEl = null;
-      watchBtn = null;
+      clearSelectingChrome();
       clearMarks();
       return;
     }
@@ -658,6 +740,7 @@
       let duration = timing.duration || (!memory.get(hit.id)?.live ? memory.get(hit.id)?.duration : 0) || 0;
       let live = timing.live || Boolean(memory.get(hit.id)?.live);
       let title = readTitle(card, hit.node);
+      if (isOnlyDuration(title) || title === 'Untitled video') title = '';
       const byline = readByline(card);
       let author = byline.author;
       let viewCount = byline.viewCount;
@@ -669,28 +752,32 @@
         toast('Live videos stay in the bag');
         return;
       }
-      if (!inBowl && !duration) {
-        toast('Checking the length…');
+      if (!inBowl && (!duration || !title)) {
+        const needLength = !duration;
+        toast(needLength ? 'Checking the length…' : 'Checking the title…');
         const meta = await fetchDuration(hit.id);
-        if (!meta) {
+        if (needLength && !meta) {
           toast("Couldn't read the length");
           return;
         }
-        if (meta.live) {
+        if (meta?.live) {
           memory.set(hit.id, { live: true, duration: 0 });
           setMark(card, 'live');
           toast('Live videos stay in the bag');
           return;
         }
-        duration = meta.durationSeconds;
-        memory.set(hit.id, { live: false, duration });
-        if (meta.title && (!title || title === 'Untitled video')) title = meta.title;
-        if (meta.author) author = meta.author;
-        if (meta.viewCount != null) viewCount = meta.viewCount;
-        if (meta.published) published = meta.published;
-        if (meta.avatar) avatar = meta.avatar;
+        if (meta?.durationSeconds && !duration) {
+          duration = meta.durationSeconds;
+          memory.set(hit.id, { live: false, duration });
+        }
+        if (meta?.title && !isOnlyDuration(meta.title)) title = meta.title;
+        if (meta?.author) author = meta.author;
+        if (meta?.viewCount != null) viewCount = meta.viewCount;
+        if (meta?.published) published = meta.published;
+        if (meta?.avatar) avatar = meta.avatar;
         live = false;
       }
+      if (!title || isOnlyDuration(title)) title = 'Untitled video';
 
       const left = Math.max(0, state.timeLimitSeconds - usedSeconds(state.bowl));
       if (!inBowl && duration > left) {
@@ -771,6 +858,7 @@
   function gate() {
     const id = extractVideoId(location.href);
     const videoPage = isVideoPage(location.href);
+    if (state.mode !== 'selecting') clearSelectingChrome();
 
     if (state.mode === 'locked') {
       openExtensionPage('locked');

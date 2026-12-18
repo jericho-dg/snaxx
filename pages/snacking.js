@@ -3,6 +3,7 @@ import {
   formatClock,
   formatViews,
   getState,
+  isDurationTitle,
   normalizeState,
   parseWatchPage,
   saveState,
@@ -157,7 +158,7 @@ async function enrich(state) {
   const missing = state.bowl.filter(
     (video) =>
       !tried.has(video.videoId) &&
-      (!video.author || video.viewCount == null || !video.published || !video.avatar),
+      (isDurationTitle(video.title) || !video.author || video.viewCount == null || !video.published || !video.avatar),
   );
   if (!missing.length || enriching) return;
   enriching = true;
@@ -184,6 +185,10 @@ async function enrich(state) {
       const meta = found.get(video.videoId);
       if (!meta) return video;
       const next = { ...video };
+      if (isDurationTitle(next.title) && meta.title && !isDurationTitle(meta.title)) {
+        next.title = meta.title;
+        changed = true;
+      }
       if (!next.author && meta.author) {
         next.author = meta.author;
         changed = true;

@@ -1,4 +1,4 @@
-import { getState, MAX_LIMIT_SECONDS, MIN_LIMIT_SECONDS } from '../lib/state.js';
+import { getState, MIN_LIMIT_SECONDS } from '../lib/state.js';
 
 const form = document.getElementById('time-form');
 const minutesInput = document.getElementById('minutes');
@@ -33,8 +33,8 @@ form?.addEventListener('submit', (event) => {
   if (sending) return;
   const minutes = Number(minutesInput?.value);
   const seconds = Math.round(minutes * 60);
-  if (!Number.isFinite(seconds) || seconds < MIN_LIMIT_SECONDS || seconds > MAX_LIMIT_SECONDS) {
-    if (error) error.textContent = 'Pick a time from 1 minute to 3 hours.';
+  if (!Number.isFinite(seconds) || seconds < MIN_LIMIT_SECONDS) {
+    if (error) error.textContent = 'Pick at least 1 minute.';
     return;
   }
   if (error) error.textContent = '';

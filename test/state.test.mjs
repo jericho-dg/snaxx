@@ -6,6 +6,7 @@ import {
   extractVideoId,
   formatAgo,
   formatViews,
+  isDurationTitle,
   isYoutubeUrl,
   normalizeState,
   parseAriaDuration,
@@ -160,8 +161,31 @@ test('a glued card label keeps only the video title', () => {
   assert.equal(state.bowl[0].title, 'If I Lose it All');
 });
 
-test('limits stay between one minute and three hours', () => {
+test('a clock in front of a title is removed, and a clock alone is not a title', () => {
+  assert.equal(isDurationTitle('1:03'), true);
+  assert.equal(isDurationTitle('1:02:03'), true);
+  assert.equal(isDurationTitle('3 minutes, 21 seconds'), true);
+  assert.equal(isDurationTitle('Untitled video'), true);
+  assert.equal(isDurationTitle('If I Lose it All'), false);
+  assert.equal(isDurationTitle('4:44'), true);
+  const state = normalizeState({
+    mode: 'snacking',
+    timeLimitSeconds: 8 * 60 * 60,
+    bowl: [{ videoId: id, title: '1:03 If I Lose it All', durationSeconds: 63 }],
+  });
+  assert.equal(state.bowl[0].title, 'If I Lose it All');
+  const clockOnly = normalizeState({
+    mode: 'snacking',
+    timeLimitSeconds: 600,
+    bowl: [{ videoId: id, title: '1:03', durationSeconds: 63 }],
+  });
+  assert.equal(isDurationTitle(clockOnly.bowl[0].title), true);
+});
+
+test('the bowl can be longer than three hours', () => {
   assert.equal(beginSelecting(normalizeState(null), 59).ok, false);
-  assert.equal(beginSelecting(normalizeState(null), 3 * 60 * 60).ok, true);
-  assert.equal(beginSelecting(normalizeState(null), 3 * 60 * 60 + 1).ok, false);
+  assert.equal(beginSelecting(normalizeState(null), 60).ok, true);
+  const started = beginSelecting(normalizeState(null), 8 * 60 * 60);
+  assert.equal(started.ok, true);
+  assert.equal(normalizeState(started.state).timeLimitSeconds, 8 * 60 * 60);
 });

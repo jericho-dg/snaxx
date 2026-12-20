@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>snaxx</title>
+    <link rel="stylesheet" href="slice.css" />
+    <link rel="icon" href="../icons/icon48.png" />
+  </head>
+  <body>
+    <header class="bar">
+      <button type="button" id="bowl">bowl</button>
+      <button type="button" class="finish" id="finish">finish snacking</button>
+    </header>
+    <iframe
+      id="player"
+      title="Video"
+      allow="autoplay; encrypted-media; picture-in-picture"
+      allowfullscreen
+      referrerpolicy="strict-origin-when-cross-origin"
+    ></iframe>
+    <div class="slice-blank" id="slice-blank" hidden></div>
+    <div class="slice-progress" id="slice-progress">
+      <span id="slice-elapsed">0:00</span>
+      <input id="slice-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Slice progress" />
+      <span id="slice-length">0:00</span>
+      <button type="button" id="slice-live" hidden>live</button>
+    </div>
+    <script type="module" src="slice.js"></script>
+  </body>
+</html>

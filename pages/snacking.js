@@ -1,4 +1,5 @@
 import {
+  bowlSeconds,
   formatAgo,
   formatClock,
   formatViews,
@@ -7,6 +8,7 @@ import {
   normalizeState,
   parseWatchPage,
   saveState,
+  slicePageUrl,
 } from '../lib/state.js';
 
 const list = document.getElementById('video-list');
@@ -22,6 +24,10 @@ function render(raw) {
   const state = normalizeState(raw);
   if (state.mode === 'locked') {
     location.replace(chrome.runtime.getURL('pages/locked.html'));
+    return;
+  }
+  if (state.mode === 'slicing' && state.slice?.videoId) {
+    location.replace(`https://www.youtube.com/watch?v=${state.slice.videoId}`);
     return;
   }
 
@@ -47,7 +53,9 @@ function render(raw) {
     const item = document.createElement('li');
     const body = reviewing ? document.createElement('div') : document.createElement('a');
     body.className = 'card';
-    if (!reviewing) body.href = `https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`;
+    if (!reviewing) {
+      body.href = slicePageUrl(video.videoId);
+    }
 
     const thumb = document.createElement('span');
     thumb.className = 'thumb';
@@ -57,7 +65,7 @@ function render(raw) {
     image.referrerPolicy = 'no-referrer';
     const time = document.createElement('span');
     time.className = 'time';
-    time.textContent = formatClock(video.durationSeconds);
+    time.textContent = formatClock(bowlSeconds(video));
     thumb.append(image, time);
 
     const copy = document.createElement('div');

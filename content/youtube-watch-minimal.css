@@ -36,12 +36,21 @@ html.snaxx-watch-minimal ytd-miniplayer {
   display: none !important;
 }
 
-html.snaxx-watch-minimal #movie_player {
+html.snaxx-watch-minimal .html5-video-player,
+html.snaxx-watch-minimal #player {
   position: fixed !important;
-  top: 48px !important;
+  top: var(--snaxx-watch-bar, 48px) !important;
   left: 0 !important;
   width: 100vw !important;
-  height: calc(100vh - 48px) !important;
+  height: calc(100vh - var(--snaxx-watch-bar, 48px)) !important;
+}
+
+html.snaxx-watch-minimal #movie_player {
+  position: fixed !important;
+  top: var(--snaxx-watch-bar, 48px) !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: calc(100vh - var(--snaxx-watch-bar, 48px)) !important;
   max-height: none !important;
   z-index: 10000 !important;
   background: #000 !important;
@@ -53,7 +62,8 @@ html.snaxx-fs #movie_player {
   z-index: 2147483646 !important;
 }
 
-html.snaxx-fs #snaxx-watch-bar {
+html.snaxx-fs #snaxx-watch-bar,
+html.snaxx-fs #snaxx-slice-bar {
   display: none !important;
 }
 
@@ -99,4 +109,64 @@ html.snaxx-watch-minimal .html5-video-player.ytp-autohide.ytp-autohide-active .y
   background: #c4553a;
   border-color: #c4553a;
   color: #fff;
+}
+
+#snaxx-slice-bar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 2147483646 !important;
+  display: flex !important;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  margin: 0 !important;
+  background: #140e09 !important;
+  color: #f6ead8 !important;
+  border-bottom: 1px solid rgba(232, 163, 23, 0.35);
+  font: 600 13px/1 system-ui, sans-serif !important;
+  box-sizing: border-box !important;
+}
+
+#snaxx-slice-bar button,
+#snaxx-slice-bar input {
+  all: unset;
+  box-sizing: border-box;
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 234, 216, 0.2);
+  color: #f6ead8;
+  font: 600 13px/28px system-ui, sans-serif;
+}
+
+#snaxx-slice-bar button {
+  cursor: pointer;
+}
+
+#snaxx-slice-bar button.is-on,
+#snaxx-slice-bar button.primary {
+  background: #e8a317;
+  border-color: #e8a317;
+  color: #1a1208;
+}
+
+#snaxx-slice-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#snaxx-slice-bar input {
+  width: 64px;
+  text-align: center;
+  background: rgba(246, 234, 216, 0.06);
+}
+
+#snaxx-slice-bar .meter {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }

@@ -3,7 +3,7 @@
   "name": "snaxx",
   "version": "0.1.0",
   "description": "Pour a small bowl of YouTube. Pick videos within a time limit. Nothing else on YouTube is accessible.",
-  "permissions": ["storage", "tabs", "webNavigation"],
+  "permissions": ["storage", "tabs", "webNavigation", "declarativeNetRequest"],
   "host_permissions": [
     "*://*.youtube.com/*",
     "*://youtube.com/*",
@@ -65,6 +65,18 @@
       "all_frames": true,
       "js": ["content/embed.js"],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/embed/*",
+        "*://youtube.com/embed/*",
+        "*://*.youtube-nocookie.com/embed/*",
+        "*://youtube-nocookie.com/embed/*"
+      ],
+      "all_frames": true,
+      "js": ["content/embed-live.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
     }
   ]
 }

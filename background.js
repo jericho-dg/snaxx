@@ -1,11 +1,17 @@
 import {
+  addSlice,
+  beginLiveSlice,
   beginSelecting,
+  beginSlice,
+  cancelSlice,
+  lockLiveSlice,
   decide,
   DEFAULT_STATE,
   getState,
   isYoutubeUrl,
   lockedPageUrl,
   saveState,
+  slicePageUrl,
   snackingPageUrl,
   STORAGE_KEY,
   toggleVideo,
@@ -25,6 +31,28 @@ function enqueue(task) {
   return run;
 }
 
+const EMBED_REFERRER_RULE_ID = 1;
+
+async function installEmbedReferrerRule() {
+  await chrome.declarativeNetRequest.updateDynamicRules({
+    removeRuleIds: [EMBED_REFERRER_RULE_ID],
+    addRules: [
+      {
+        id: EMBED_REFERRER_RULE_ID,
+        priority: 1,
+        action: {
+          type: 'modifyHeaders',
+          requestHeaders: [{ header: 'Referer', operation: 'set', value: 'https://example.com/' }],
+        },
+        condition: {
+          regexFilter: '^https://([a-z0-9-]+\\.)?(youtube\\.com|youtube-nocookie\\.com)/embed/',
+          resourceTypes: ['sub_frame'],
+        },
+      },
+    ],
+  });
+}
+
 const YOUTUBE_TABS = [
   '*://*.youtube.com/*',
   '*://youtube.com/*',
@@ -34,13 +62,17 @@ const YOUTUBE_TABS = [
 ];
 
 function pages() {
-  return { locked: lockedPageUrl(), snacking: snackingPageUrl() };
+  return {
+    locked: lockedPageUrl(),
+    snacking: snackingPageUrl(),
+    slice: (video) => slicePageUrl(video.videoId),
+  };
 }
 
 /** @param {import('./lib/state.js').SnaxxState} state */
 async function paintBadge(state) {
   let text = '';
-  if (state.mode === 'selecting') {
+  if (state.mode === 'selecting' || state.mode === 'slicing') {
     const left = Math.max(0, state.timeLimitSeconds - usedSeconds(state.bowl));
     text = left >= 3600 ? `${Math.floor(left / 3600)}h` : `${Math.ceil(left / 60)}m`;
   } else if (state.mode === 'snacking') {
@@ -54,9 +86,11 @@ async function paintBadge(state) {
   const title =
     state.mode === 'selecting'
       ? 'snaxx: filling the bowl'
-      : state.mode === 'snacking'
-        ? 'snaxx: snacking'
-        : 'snaxx: locked in';
+      : state.mode === 'slicing'
+        ? 'snaxx: slicing a video'
+        : state.mode === 'snacking'
+          ? 'snaxx: snacking'
+          : 'snaxx: locked in';
   await chrome.action.setTitle({ title });
 }
 
@@ -148,6 +182,54 @@ async function handle(message, sender) {
     return result;
   }
 
+  if (message?.type === 'SNAXX_LIVE_SLICE') {
+    const result = beginLiveSlice(state, message.video || {});
+    if (!result.ok) return result;
+    const next = await saveState(result.state);
+    await paintBadge(next);
+    const id = next.bowl[0]?.videoId;
+    if (id) await openIn(sender.tab?.id, slicePageUrl(id));
+    await enforceOpenYoutubeTabs();
+    return { ok: true, state: next };
+  }
+
+  if (message?.type === 'SNAXX_LOCK_LIVE_SLICE') {
+    const result = lockLiveSlice(state, message.videoId, message.startSeconds);
+    if (!result.ok) return result;
+    const next = await saveState(result.state);
+    await paintBadge(next);
+    return { ok: true, state: next };
+  }
+
+  if (message?.type === 'SNAXX_BEGIN_SLICE') {
+    const result = beginSlice(state, message.video || {});
+    if (!result.ok) return result;
+    const next = await saveState(result.state);
+    await paintBadge(next);
+    const id = next.slice?.videoId;
+    if (id) await openIn(sender.tab?.id, `https://www.youtube.com/watch?v=${id}`);
+    return { ok: true, state: next };
+  }
+
+  if (message?.type === 'SNAXX_CANCEL_SLICE') {
+    const result = cancelSlice(state);
+    if (!result.ok) return result;
+    const next = await saveState(result.state);
+    await paintBadge(next);
+    await openIn(sender.tab?.id, 'https://www.youtube.com/');
+    return { ok: true, state: next };
+  }
+
+  if (message?.type === 'SNAXX_ADD_SLICE') {
+    const result = addSlice(state, message.change || {});
+    if (!result.ok) return result;
+    const next = await saveState(result.state);
+    await paintBadge(next);
+    await enforceOpenYoutubeTabs();
+    await openIn(sender.tab?.id, 'https://www.youtube.com/');
+    return { ok: true, state: next };
+  }
+
   if (message?.type === 'SNAXX_BEGIN_SNACKING') {
     if (state.mode !== 'selecting') return { ok: false, reason: 'not-selecting', state };
     if (state.bowl.length === 0) return { ok: false, reason: 'empty', state };
@@ -159,7 +241,12 @@ async function handle(message, sender) {
   }
 
   if (message?.type === 'SNAXX_OPEN_PAGE') {
-    const url = message.target === 'snacking' ? snackingPageUrl() : lockedPageUrl();
+    const url =
+      message.target === 'snacking'
+        ? snackingPageUrl()
+        : message.target === 'slice' && message.videoId
+          ? slicePageUrl(message.videoId)
+          : lockedPageUrl();
     await openIn(sender.tab?.id, url);
     return { ok: true };
   }
@@ -208,9 +295,11 @@ chrome.action.onClicked.addListener((tab) => {
     const url =
       state.mode === 'snacking'
         ? snackingPageUrl()
-        : state.mode === 'selecting'
-          ? 'https://www.youtube.com/'
-          : lockedPageUrl();
+        : state.mode === 'slicing' && state.slice?.videoId
+          ? `https://www.youtube.com/watch?v=${state.slice.videoId}`
+          : state.mode === 'selecting'
+            ? 'https://www.youtube.com/'
+            : lockedPageUrl();
     const current = tab?.url || '';
     const ownPage = current.startsWith(chrome.runtime.getURL(''));
     if (tab?.id && (isYoutubeUrl(current) || ownPage)) await chrome.tabs.update(tab.id, { url });
@@ -220,6 +309,7 @@ chrome.action.onClicked.addListener((tab) => {
 
 chrome.runtime.onInstalled.addListener((details) => {
   enqueue(async () => {
+    await installEmbedReferrerRule();
     if (details.reason === 'install') await saveState(DEFAULT_STATE);
     const state = await getState();
     await paintBadge(state);
@@ -228,6 +318,7 @@ chrome.runtime.onInstalled.addListener((details) => {
 });
 
 enqueue(async () => {
+  await installEmbedReferrerRule();
   const stored = await chrome.storage.local.get(STORAGE_KEY);
   if (!stored[STORAGE_KEY]) await saveState(DEFAULT_STATE);
   const state = await getState();

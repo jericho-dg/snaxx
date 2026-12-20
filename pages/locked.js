@@ -18,6 +18,8 @@ mode = state.mode;
 
 if (state.mode === 'snacking') {
   location.replace(chrome.runtime.getURL('pages/snacking.html'));
+} else if (state.mode === 'slicing' && state.slice?.videoId) {
+  location.replace(`https://www.youtube.com/watch?v=${state.slice.videoId}`);
 } else if (state.mode === 'selecting') {
   if (heading) heading.textContent = "You're still picking";
   if (lede) lede.textContent = 'The bowl is open on YouTube. Add videos there, then watch only those.';

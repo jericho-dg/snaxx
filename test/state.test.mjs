@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  addSlice,
+  beginLiveSlice,
   beginSelecting,
+  beginSlice,
+  bowlSeconds,
+  cancelSlice,
+  lockLiveSlice,
   decide,
   extractVideoId,
   formatAgo,
@@ -16,7 +22,11 @@ import {
   usedSeconds,
 } from '../lib/state.js';
 
-const pages = { locked: 'locked.html', snacking: 'bowl.html' };
+const pages = {
+  locked: 'locked.html',
+  snacking: 'bowl.html',
+  slice: (video) => `slice.html?v=${video.videoId}`,
+};
 const id = 'dQw4w9WgXcQ';
 const other = 'abcdefghijk';
 
@@ -86,14 +96,17 @@ test('selecting mode can browse YouTube and cannot open a watch page', () => {
 test('snacking mode only opens videos in the bowl', () => {
   const bowl = [{ videoId: id, title: 'One', durationSeconds: 200 }];
   const state = snacking(bowl);
-  assert.deepEqual(decide(state, `https://www.youtube.com/watch?v=${id}&t=30`, pages), { type: 'allow' });
+  assert.deepEqual(decide(state, `https://www.youtube.com/watch?v=${id}&t=30`, pages), {
+    type: 'redirect',
+    url: `slice.html?v=${id}`,
+  });
   assert.deepEqual(decide(state, `https://www.youtube.com/watch?v=${id}&list=PL123`, pages), {
     type: 'redirect',
-    url: `https://www.youtube.com/watch?v=${id}`,
+    url: `slice.html?v=${id}`,
   });
   assert.deepEqual(decide(state, `https://www.youtube.com/shorts/${id}`, pages), {
     type: 'redirect',
-    url: `https://www.youtube.com/watch?v=${id}`,
+    url: `slice.html?v=${id}`,
   });
   assert.deepEqual(decide(state, `https://www.youtube.com/watch?v=${other}`, pages), { type: 'close' });
   assert.deepEqual(decide(state, 'https://www.youtube.com/results?search_query=chips', pages), {
@@ -128,6 +141,7 @@ test('the bowl rejects videos that do not fit and can pour them back', () => {
   assert.equal(removed.state.bowl.length, 0);
   const live = toggleVideo(started.state, { videoId: other, live: true, durationSeconds: 10 });
   assert.equal(live.reason, 'live');
+  assert.equal(live.state.bowl.length, 0);
 });
 
 test('watch pages yield a creator, view count, and date', () => {
@@ -180,6 +194,62 @@ test('a clock in front of a title is removed, and a clock alone is not a title',
     bowl: [{ videoId: id, title: '1:03', durationSeconds: 63 }],
   });
   assert.equal(isDurationTitle(clockOnly.bowl[0].title), true);
+});
+
+test('slice mode keeps a portion of a video when that portion fits', () => {
+  const started = beginSelecting(normalizeState(null), 600).state;
+  const opened = beginSlice(started, { videoId: id, title: 'Long one', durationSeconds: 900 });
+  assert.equal(opened.ok, true);
+  assert.equal(opened.state.mode, 'slicing');
+  assert.deepEqual(decide(opened.state, `https://www.youtube.com/watch?v=${id}`, pages), { type: 'allow' });
+  assert.deepEqual(decide(opened.state, 'https://www.youtube.com/', pages), {
+    type: 'redirect',
+    url: `https://www.youtube.com/watch?v=${id}`,
+  });
+  const whole = addSlice(opened.state, { startSeconds: 0, endSeconds: 900 });
+  assert.equal(whole.reason, 'too-long');
+  assert.equal(whole.state.mode, 'slicing');
+  const sliced = addSlice(opened.state, { startSeconds: 60, endSeconds: 360 });
+  assert.equal(sliced.reason, 'added');
+  assert.equal(sliced.state.mode, 'selecting');
+  assert.equal(sliced.state.bowl[0].startSeconds, 60);
+  assert.equal(sliced.state.bowl[0].endSeconds, 360);
+  assert.equal(sliced.state.bowl[0].speed, undefined);
+  assert.equal(bowlSeconds(sliced.state.bowl[0]), 300);
+  const watching = { ...sliced.state, mode: 'snacking' };
+  assert.deepEqual(decide(watching, `https://www.youtube.com/watch?v=${id}`, pages), {
+    type: 'redirect',
+    url: `slice.html?v=${id}`,
+  });
+  const cancelled = cancelSlice(opened.state);
+  assert.equal(cancelled.state.mode, 'selecting');
+  assert.equal(cancelled.state.bowl.length, 0);
+});
+
+test('a live slice empties the bowl and locks to the current live time', () => {
+  const started = beginSelecting(normalizeState(null), 600).state;
+  const filled = toggleVideo(started, { videoId: other, title: 'Already poured', durationSeconds: 120 });
+  assert.equal(filled.reason, 'added');
+  const refused = beginSlice(filled.state, { videoId: id, title: 'Live one', live: true, durationSeconds: 0 });
+  assert.equal(refused.reason, 'live');
+  const opened = beginLiveSlice(filled.state, { videoId: id, title: 'Live one', live: true, durationSeconds: 0 });
+  assert.equal(opened.ok, true);
+  assert.equal(opened.state.mode, 'snacking');
+  assert.equal(opened.state.bowl.length, 1);
+  assert.equal(opened.state.bowl[0].videoId, id);
+  assert.equal(opened.state.bowl[0].live, true);
+  assert.equal(opened.state.bowl[0].endSeconds, undefined);
+  const locked = lockLiveSlice(opened.state, id, 46794.6);
+  assert.equal(locked.ok, true);
+  assert.equal(locked.state.bowl[0].startSeconds, 46795);
+  assert.equal(locked.state.bowl[0].endSeconds, 46795 + 600);
+  assert.equal(bowlSeconds(locked.state.bowl[0]), 600);
+  const again = lockLiveSlice(locked.state, id, 48000);
+  assert.equal(again.state.bowl[0].startSeconds, 46795);
+  assert.deepEqual(decide(locked.state, `https://www.youtube.com/watch?v=${id}`, pages), {
+    type: 'redirect',
+    url: `slice.html?v=${id}`,
+  });
 });
 
 test('the bowl can be longer than three hours', () => {

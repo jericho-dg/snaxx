@@ -16,6 +16,28 @@ html.snaxx-selecting body {
   box-sizing: border-box !important;
 }
 
+#snaxx-menu {
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  padding: 6px !important;
+  border-radius: 12px !important;
+  background: #140e09 !important;
+  border: 1px solid rgba(232, 163, 23, 0.45) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+}
+
+#snaxx-menu button {
+  all: unset !important;
+  display: block !important;
+  box-sizing: border-box !important;
+  min-width: 108px !important;
+  padding: 8px 12px !important;
+  border-radius: 8px !important;
+  color: #f6ead8 !important;
+  font: 600 13px/1 system-ui, sans-serif !important;
+  cursor: pointer !important;
+}
+
 #snaxx-toast {
   position: fixed !important;
   left: 50% !important;

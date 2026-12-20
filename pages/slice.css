@@ -1,0 +1,97 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  color: #f6ead8;
+  font: 600 13px/1 system-ui, sans-serif;
+}
+
+.bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 12px;
+  background: #140e09;
+  border-bottom: 1px solid rgba(232, 163, 23, 0.35);
+  box-sizing: border-box;
+}
+
+.bar button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 234, 216, 0.2);
+  background: transparent;
+  color: #f6ead8;
+  font: 600 13px/28px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.bar .finish.is-armed {
+  background: #c4553a;
+  border-color: #c4553a;
+  color: #fff;
+}
+
+iframe {
+  position: fixed;
+  top: 48px;
+  left: 0;
+  width: 100%;
+  height: calc(100% - 48px - 52px);
+  border: 0;
+  background: #000;
+}
+
+.slice-progress {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 14px;
+  background: #140e09;
+  border-top: 1px solid rgba(232, 163, 23, 0.35);
+  box-sizing: border-box;
+  color: #f6ead8;
+  font-variant-numeric: tabular-nums;
+}
+
+.slice-progress input {
+  flex: 1;
+  accent-color: #e8a317;
+  cursor: pointer;
+}
+
+.slice-progress button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 163, 23, 0.7);
+  background: transparent;
+  color: #f6ead8;
+  font: 600 13px/28px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.slice-blank {
+  position: fixed;
+  top: 48px;
+  left: 0;
+  right: 0;
+  bottom: 52px;
+  z-index: 2;
+  background: #000;
+  pointer-events: none;
+}

@@ -49,6 +49,9 @@ form?.addEventListener('submit', (event) => {
 
 const state = await getState();
 if (state.mode === 'snacking') location.replace(chrome.runtime.getURL('pages/snacking.html'));
+if (state.mode === 'slicing' && state.slice?.videoId) {
+  location.replace(`https://www.youtube.com/watch?v=${state.slice.videoId}`);
+}
 if (state.mode === 'selecting' && note) {
   note.textContent = 'Choosing a new limit empties the bowl you have open.';
 }

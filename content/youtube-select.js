@@ -36,6 +36,7 @@
   const memory = new Map();
   const pending = new Set();
   let lastIntent = { id: '', at: 0 };
+  let openingSlice = '';
 
   function setHold(on) {
     document.documentElement.classList.toggle('snaxx-hold', on);
@@ -88,8 +89,51 @@
     return h > 0 ? `${h}:${mm}:${String(s).padStart(2, '0')}` : `${mm}:${String(s).padStart(2, '0')}`;
   }
 
+  function bowlSeconds(video) {
+    const { start, end } = sliceBounds(video);
+    return Math.max(1, end - start);
+  }
+
+  function sliceBounds(video) {
+    const duration = Number(video?.durationSeconds) || 0;
+    let start = Number(video?.startSeconds);
+    let end = Number(video?.endSeconds);
+    if (!Number.isFinite(start) || start < 0) start = 0;
+    if (video?.live) {
+      if (!Number.isFinite(end) || end <= start) end = start + 1;
+      return { start, end };
+    }
+    if (!Number.isFinite(end) || end <= 0) end = duration;
+    if (start >= duration) start = 0;
+    if (end > duration) end = duration;
+    if (end - start < 1) {
+      start = 0;
+      end = duration;
+    }
+    return { start, end };
+  }
+
+  function sliceEmbedUrl(video) {
+    const { start, end } = sliceBounds(video);
+    return `https://www.youtube.com/embed/${video.videoId}?start=${start}&end=${end}`;
+  }
+
+  function isSliceEmbed(url, video) {
+    try {
+      const parsed = new URL(url);
+      const { start, end } = sliceBounds(video);
+      return (
+        parsed.pathname === `/embed/${video.videoId}` &&
+        parsed.searchParams.get('start') === String(start) &&
+        parsed.searchParams.get('end') === String(end)
+      );
+    } catch {
+      return false;
+    }
+  }
+
   function usedSeconds(bowl) {
-    return (bowl || []).reduce((sum, video) => sum + (video.durationSeconds || 0), 0);
+    return (bowl || []).reduce((sum, video) => sum + bowlSeconds(video), 0);
   }
 
   function isVideoId(id) {
@@ -167,18 +211,22 @@
   function readTiming(root, anchor) {
     let duration = 0;
     let live = false;
+    let upcoming = false;
     walk(root, (el) => {
       const overlay = el.getAttribute?.('overlay-style');
-      if (overlay === 'LIVE' || overlay === 'UPCOMING') live = true;
+      if (overlay === 'LIVE') live = true;
+      if (overlay === 'UPCOMING') upcoming = true;
       const shortLabel = el.getAttribute?.('aria-label');
       if (shortLabel && shortLabel.length <= 48) {
         const aria = parseAriaDuration(shortLabel);
         if (aria) duration = Math.max(duration, aria);
         if (/^(live|premiere)/i.test(shortLabel)) live = true;
+        if (/^upcoming$/i.test(shortLabel)) upcoming = true;
       }
       if (el.childElementCount > 0) return;
       const text = (el.textContent || '').trim();
-      if (text && text.length <= 14 && /^(live|premiere|premiering|upcoming)$/i.test(text)) live = true;
+      if (text && text.length <= 14 && /^(live|premiere|premiering)$/i.test(text)) live = true;
+      if (text && text.length <= 14 && /^upcoming$/i.test(text)) upcoming = true;
       if (text && text.length <= 8) {
         const clock = parseClock(text);
         if (clock) duration = Math.max(duration, clock);
@@ -190,7 +238,7 @@
       const fromLink = parseAriaDuration(linkLabel);
       if (fromLink) duration = fromLink;
     }
-    return { duration: duration || null, live };
+    return { duration: duration || null, live, upcoming };
   }
 
   function usefulTitle(value) {
@@ -373,8 +421,9 @@
 
   function remember(id, timing) {
     if (!id || !timing) return;
-    if (timing.live) memory.set(id, { live: true, duration: 0 });
-    else if (timing.duration) memory.set(id, { live: false, duration: timing.duration });
+    if (timing.live) memory.set(id, { live: true, upcoming: false, duration: 0 });
+    else if (timing.upcoming) memory.set(id, { live: false, upcoming: true, duration: 0 });
+    else if (timing.duration) memory.set(id, { live: false, upcoming: false, duration: timing.duration });
   }
 
   function toast(text) {
@@ -506,7 +555,7 @@
     if (kind === 'in') {
       card.style.setProperty('outline', '3px solid #e8a317', 'important');
       card.style.setProperty('outline-offset', '2px', 'important');
-      card.style.setProperty('box-shadow', 'inset 0 0 0 3px #e8a317', 'important');
+      card.style.removeProperty('box-shadow');
       card.style.setProperty('border-radius', '12px', 'important');
       card.style.removeProperty('filter');
     } else if (kind === 'long' || kind === 'live') {
@@ -558,11 +607,10 @@
       const timing = readTiming(card);
       remember(id, timing);
       const known = memory.get(id);
-      const live = timing.live || Boolean(known?.live);
-      const duration = timing.duration || (known && !known.live ? known.duration : 0);
+      const duration = timing.duration || known?.duration || 0;
       let kind = '';
       if (inBowl.has(id)) kind = 'in';
-      else if (live) kind = 'live';
+      else if (timing.live || timing.upcoming || known?.live || known?.upcoming) kind = 'live';
       else if (duration && duration > remain) kind = 'long';
       setMark(card, kind);
       card.style.setProperty('cursor', 'pointer', 'important');
@@ -677,7 +725,7 @@
   function isSnaxxUi(event) {
     return event.composedPath().some((node) => {
       const id = node && node.id;
-      return id === 'snaxx-hud' || id === 'snaxx-toast' || id === 'snaxx-watch-bar';
+      return id === 'snaxx-hud' || id === 'snaxx-toast' || id === 'snaxx-watch-bar' || id === 'snaxx-menu';
     });
   }
 
@@ -695,9 +743,8 @@
     const idx = html.indexOf('"videoDetails"');
     if (idx < 0) return null;
     const head = html.slice(idx, idx + 20000);
-    if (/"isLive"\s*:\s*true/.test(head) || /"isUpcoming"\s*:\s*true/.test(head)) {
-      return { live: true, durationSeconds: 0, title: '' };
-    }
+    const live = /"isLive"\s*:\s*true/.test(head);
+    const upcoming = /"isUpcoming"\s*:\s*true/.test(head);
     const length = /"lengthSeconds":"(\d+)"/.exec(head);
     const titleMatch = /"title":"((?:\\.|[^"\\])*)"/.exec(head);
     const authorMatch = /"author":"((?:\\.|[^"\\])*)"/.exec(head);
@@ -709,7 +756,7 @@
         ? /"url":"(https:\/\/yt3\.ggpht\.com\/[^"]+)"/.exec(html.slice(ownerAt, ownerAt + 900))
         : null;
     const durationSeconds = length ? Number(length[1]) : 0;
-    if (!durationSeconds) return null;
+    if (!durationSeconds && !live && !upcoming) return null;
     const decode = (raw) => {
       if (!raw) return '';
       try {
@@ -719,7 +766,8 @@
       }
     };
     return {
-      live: false,
+      live,
+      upcoming,
       durationSeconds,
       title: decode(titleMatch?.[1]).replace(/\s+/g, ' ').trim(),
       author: decode(authorMatch?.[1]).replace(/\s+/g, ' ').trim(),
@@ -739,6 +787,7 @@
       const inBowl = state.bowl.some((video) => video.videoId === hit.id);
       let duration = timing.duration || (!memory.get(hit.id)?.live ? memory.get(hit.id)?.duration : 0) || 0;
       let live = timing.live || Boolean(memory.get(hit.id)?.live);
+      let upcoming = timing.upcoming || Boolean(memory.get(hit.id)?.upcoming);
       let title = readTitle(card, hit.node);
       if (isOnlyDuration(title) || title === 'Untitled video') title = '';
       const byline = readByline(card);
@@ -747,39 +796,39 @@
       let published = '';
       let avatar = byline.avatar;
 
-      if (!inBowl && live) {
-        setMark(card, 'live');
-        toast('Live videos stay in the bag');
-        return;
-      }
-      if (!inBowl && (!duration || !title)) {
+      if (!inBowl && (!duration || !title || live || upcoming)) {
         const needLength = !duration;
-        toast(needLength ? 'Checking the length…' : 'Checking the title…');
+        toast(needLength || live || upcoming ? 'Checking the length…' : 'Checking the title…');
         const meta = await fetchDuration(hit.id);
-        if (needLength && !meta) {
+        if (needLength && !meta && !live && !upcoming) {
           toast("Couldn't read the length");
           return;
         }
-        if (meta?.live) {
-          memory.set(hit.id, { live: true, duration: 0 });
-          setMark(card, 'live');
-          toast('Live videos stay in the bag');
-          return;
-        }
+        if (meta?.live) live = true;
+        if (meta?.upcoming) upcoming = true;
         if (meta?.durationSeconds && !duration) {
           duration = meta.durationSeconds;
-          memory.set(hit.id, { live: false, duration });
+          memory.set(hit.id, { live, duration });
         }
         if (meta?.title && !isOnlyDuration(meta.title)) title = meta.title;
         if (meta?.author) author = meta.author;
         if (meta?.viewCount != null) viewCount = meta.viewCount;
         if (meta?.published) published = meta.published;
         if (meta?.avatar) avatar = meta.avatar;
-        live = false;
       }
       if (!title || isOnlyDuration(title)) title = 'Untitled video';
 
+      if (!inBowl && (live || upcoming)) {
+        setMark(card, 'live');
+        toast(live ? 'Use live slice to add a live stream.' : 'That stream has not started.');
+        return;
+      }
+
       const left = Math.max(0, state.timeLimitSeconds - usedSeconds(state.bowl));
+      if (!inBowl && !duration) {
+        toast("Couldn't read the length");
+        return;
+      }
       if (!inBowl && duration > left) {
         setMark(card, 'long');
         toast(`That's ${formatClock(duration)}. ${formatClock(left)} left in the bowl.`);
@@ -816,13 +865,197 @@
       else if (result.reason === 'too-long') {
         const remain = Math.max(0, state.timeLimitSeconds - usedSeconds(state.bowl));
         toast(`That's ${formatClock(duration)}. ${formatClock(remain)} left in the bowl.`);
-      } else if (result.reason === 'live') toast('Live videos stay in the bag');
-      else if (result.reason === 'no-duration') toast("Couldn't read the length");
+      } else if (result.reason === 'no-duration') toast("Couldn't read the length");
     } catch {
       toast('Reload the snaxx extension and try again.');
     } finally {
       pending.delete(hit.id);
     }
+  }
+
+  let menu = null;
+
+  function hideMenu(event) {
+    if (event && menu && event.composedPath().includes(menu)) return;
+    menu?.remove();
+    menu = null;
+  }
+
+  function cardLive(hit) {
+    const card = cardFrom(hit.node) || hit.node;
+    const timing = readTiming(card, hit.node);
+    remember(hit.id, timing);
+    const known = memory.get(hit.id);
+    return Boolean(timing.live || known?.live);
+  }
+
+  function showMenu(x, y, hit) {
+    hideMenu();
+    const live = cardLive(hit);
+    menu = document.createElement('div');
+    menu.id = 'snaxx-menu';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = live ? 'live slice' : 'slice';
+    button.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const chosen = hit;
+      hideMenu();
+      if (live) startLiveSlice(chosen);
+      else startSlice(chosen);
+    });
+    menu.append(button);
+    document.documentElement.append(menu);
+    const width = menu.offsetWidth || 120;
+    const height = menu.offsetHeight || 40;
+    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`;
+  }
+
+  async function startLiveSlice(hit) {
+    if (pending.has(hit.id)) {
+      toast('Still checking that video.');
+      return;
+    }
+    pending.add(hit.id);
+    try {
+      const card = cardFrom(hit.node) || hit.node;
+      const timing = readTiming(card, hit.node);
+      remember(hit.id, timing);
+      let live = timing.live || Boolean(memory.get(hit.id)?.live);
+      let upcoming = timing.upcoming || Boolean(memory.get(hit.id)?.upcoming);
+      let title = readTitle(card, hit.node);
+      if (isOnlyDuration(title) || title === 'Untitled video') title = '';
+      const byline = readByline(card);
+      let author = byline.author;
+      let viewCount = byline.viewCount;
+      let published = '';
+      let avatar = byline.avatar;
+      if (!live || !title) {
+        toast('Checking the stream…');
+        const meta = await fetchDuration(hit.id);
+        if (meta?.live) live = true;
+        if (meta?.upcoming) upcoming = true;
+        if (meta?.title && !isOnlyDuration(meta.title)) title = meta.title;
+        if (meta?.author) author = meta.author;
+        if (meta?.viewCount != null) viewCount = meta.viewCount;
+        if (meta?.published) published = meta.published;
+        if (meta?.avatar) avatar = meta.avatar;
+      }
+      if (!live) {
+        toast(upcoming ? 'That stream has not started.' : 'That video is not live.');
+        return;
+      }
+      const result = await chrome.runtime.sendMessage({
+        type: 'SNAXX_LIVE_SLICE',
+        video: {
+          videoId: hit.id,
+          title: title || 'Untitled video',
+          durationSeconds: 0,
+          live: true,
+          author,
+          viewCount,
+          published,
+          avatar,
+        },
+      });
+      if (!result?.ok) {
+        toast('Reload the snaxx extension and try again.');
+        return;
+      }
+      if (result.state) adopt(result.state);
+    } catch {
+      toast('Reload the snaxx extension and try again.');
+    } finally {
+      pending.delete(hit.id);
+    }
+  }
+
+  async function startSlice(hit) {
+    if (pending.has(hit.id)) {
+      toast('Still checking that video.');
+      return;
+    }
+    pending.add(hit.id);
+    openingSlice = hit.id;
+    try {
+      const card = cardFrom(hit.node) || hit.node;
+      const timing = readTiming(card, hit.node);
+      remember(hit.id, timing);
+      let duration = timing.duration || memory.get(hit.id)?.duration || 0;
+      let live = timing.live || Boolean(memory.get(hit.id)?.live);
+      let title = readTitle(card, hit.node);
+      if (isOnlyDuration(title) || title === 'Untitled video') title = '';
+      const byline = readByline(card);
+      let author = byline.author;
+      let viewCount = byline.viewCount;
+      let published = '';
+      let avatar = byline.avatar;
+      if (!duration || !title || live) {
+        toast(!duration || live ? 'Checking the length…' : 'Checking the title…');
+        const meta = await fetchDuration(hit.id);
+        if (!duration && !meta && !live) {
+          toast("Couldn't read the length");
+          openingSlice = '';
+          return;
+        }
+        if (meta?.live) live = true;
+        if (meta?.durationSeconds && !duration) duration = meta.durationSeconds;
+        if (meta?.title && !isOnlyDuration(meta.title)) title = meta.title;
+        if (meta?.author) author = meta.author;
+        if (meta?.viewCount != null) viewCount = meta.viewCount;
+        if (meta?.published) published = meta.published;
+        if (meta?.avatar) avatar = meta.avatar;
+      }
+      if (live) {
+        openingSlice = '';
+        pending.delete(hit.id);
+        await startLiveSlice(hit);
+        return;
+      }
+      if (!duration) {
+        toast("Couldn't read the length");
+        openingSlice = '';
+        return;
+      }
+      const result = await chrome.runtime.sendMessage({
+        type: 'SNAXX_BEGIN_SLICE',
+        video: {
+          videoId: hit.id,
+          title: title || 'Untitled video',
+          durationSeconds: duration,
+          live,
+          author,
+          viewCount,
+          published,
+          avatar,
+        },
+      });
+      if (!result?.ok) {
+        openingSlice = '';
+        toast('Reload the snaxx extension and try again.');
+        return;
+      }
+      if (result.state) adopt(result.state);
+      location.assign(`https://www.youtube.com/watch?v=${hit.id}`);
+    } catch {
+      openingSlice = '';
+      toast('Reload the snaxx extension and try again.');
+    } finally {
+      pending.delete(hit.id);
+    }
+  }
+
+  function onContextMenu(event) {
+    if (!ready || state.mode !== 'selecting') return;
+    if (isSnaxxUi(event)) return;
+    const hit = videoHit(event);
+    if (!hit) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    showMenu(event.clientX, event.clientY, hit);
   }
 
   function onActivate(event) {
@@ -865,8 +1098,27 @@
       return;
     }
 
+    if (state.mode === 'slicing') {
+      const sliceId = state.slice?.videoId;
+      openingSlice = '';
+      if (!sliceId) {
+        go('https://www.youtube.com/');
+        return;
+      }
+      if (id !== sliceId || !isCleanWatch(location.href, sliceId)) {
+        go(`https://www.youtube.com/watch?v=${sliceId}`);
+        return;
+      }
+      setHold(false);
+      return;
+    }
+
     if (state.mode === 'selecting') {
       document.documentElement.classList.remove('snaxx-watch-minimal');
+      if (videoPage && openingSlice && id === openingSlice) {
+        setHold(false);
+        return;
+      }
       if (videoPage) {
         go('https://www.youtube.com/');
         return;
@@ -878,7 +1130,9 @@
     }
 
     if (state.mode === 'snacking') {
-      const allowed = Boolean(id && state.bowl.some((video) => video.videoId === id));
+      const chosen = id ? state.bowl.find((video) => video.videoId === id) : null;
+      const allowed = Boolean(chosen);
+      const pendingLive = state.bowl.length === 1 && state.bowl[0]?.live && !(Number(state.bowl[0].endSeconds) > 0);
       if (videoPage && id && !allowed) {
         setHold(true);
         chrome.runtime.sendMessage({ type: 'SNAXX_CLOSE_TAB' });
@@ -886,26 +1140,37 @@
       }
       if (!allowed) {
         document.documentElement.classList.remove('snaxx-watch-minimal');
+        if (pendingLive) {
+          setHold(true);
+          chrome.runtime.sendMessage({
+            type: 'SNAXX_OPEN_PAGE',
+            target: 'slice',
+            videoId: state.bowl[0].videoId,
+          });
+          return;
+        }
         openExtensionPage('snacking');
         return;
       }
-      if (!isCleanWatch(location.href, id)) {
-        go(`https://www.youtube.com/watch?v=${id}`);
-        return;
-      }
-      document.documentElement.classList.add('snaxx-watch-minimal');
-      setHold(false);
-      render();
-      syncObserver();
+      setHold(true);
+      chrome.runtime.sendMessage({ type: 'SNAXX_OPEN_PAGE', target: 'slice', videoId: chosen.videoId });
+      return;
     }
   }
 
   function adopt(raw) {
     const next = raw && typeof raw === 'object' ? raw : {};
+    const mode = next.mode === 'modifying' ? 'slicing' : next.mode;
     state = {
-      mode: next.mode === 'selecting' || next.mode === 'snacking' ? next.mode : 'locked',
+      mode: mode === 'selecting' || mode === 'snacking' || mode === 'slicing' ? mode : 'locked',
       timeLimitSeconds: Number(next.timeLimitSeconds) || 0,
       bowl: Array.isArray(next.bowl) ? next.bowl : [],
+      slice:
+        next.slice && typeof next.slice === 'object'
+          ? next.slice
+          : next.modify && typeof next.modify === 'object'
+            ? next.modify
+            : null,
     };
   }
 
@@ -949,12 +1214,20 @@
   document.addEventListener('auxclick', onActivate, true);
   document.addEventListener('pointerdown', onActivate, true);
   document.addEventListener('keydown', onActivate, true);
+  document.addEventListener('contextmenu', onContextMenu, true);
+  document.addEventListener('click', hideMenu, true);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') hideMenu();
+  });
   document.addEventListener(
     'yt-navigate-start',
     (event) => {
-      if (!ready || state.mode !== 'selecting') return;
+      if (!ready) return;
       const url = navigateUrl(event);
       if (!url || !isVideoPage(url)) return;
+      if (openingSlice && extractVideoId(url) === openingSlice) return;
+      if (state.mode === 'slicing' && extractVideoId(url) === state.slice?.videoId) return;
+      if (state.mode !== 'selecting') return;
       event.preventDefault();
       event.stopImmediatePropagation();
     },
